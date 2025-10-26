@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Missions passées (Archive)</title>
+<style>
+:root{
+  --bg:#0b0f14;--panel:#121821;--line:#223044;
+  --text:#e8eef5;--muted:#93a7bf;--accent:#3a8bf2;--danger:#e74c3c;
+}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif;}
+h1{margin:16px;font-size:24px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 16px}
+button{background:var(--accent);border:0;border-radius:8px;padding:8px 12px;color:#fff;cursor:pointer;font-weight:600}
+button.secondary{background:#607d8b}
+button.ghost{background:#0f1520;border:1px solid #2c3d52}
+button.danger{background:#e74c3c}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:16px;padding:14px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+input,select{width:100%;padding:6px;border-radius:6px;border:1px solid #2c3d52;background:#0f1520;color:#fff;box-sizing:border-box}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.tablewrap{margin:16px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;background:#0f1520}
+th,td{border-bottom:1px solid #2c3d52;padding:8px;text-align:left;vertical-align:top;white-space:nowrap}
+th{background:#182030;position:sticky;top:0;z-index:1}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid #2c3d52;font-size:12px;margin-left:4px}
+.small{font-size:12px;color:#cfe1ff}
+.footer{display:flex;justify-content:space-between;align-items:center;margin:0 16px 16px 16px}
+.sum{background:#121821;border:1px solid #223044;border-radius:10px;padding:8px 12px}
+.actions{display:flex;gap:8px;align-items:center}
+.checkbox{width:16px;height:16px}
+.btn-cell{display:flex;gap:6px}
+</style>
+</head>
+<body>
+<h1>Missions passées (Archive)</h1>
+
+<div class="toolbar">
+  <button class="ghost" onclick="window.open('dispatch.html','_blank')">↩️ Retour dispatch</button>
+  <button class="ghost" onclick="window.open('missions.html','_blank')">🚑 Missions en cours</button>
+  <button class="secondary" onclick="exportCSV()">⬇️ Export CSV</button>
+  <button class="secondary" onclick="exportJSON()">⬇️ Export JSON</button>
+  <button class="danger" onclick="deleteSelected()">🗑 Supprimer sélection (Admin)</button>
+</div>
+
+<div class="panel">
+  <h2 style="margin:0 0 10px 0">Filtres</h2>
+  <div class="grid">
+    <div>
+      <label>Date min</label>
+      <input type="date" id="fDateMin">
+    </div>
+    <div>
+      <label>Date max</label>
+      <input type="date" id="fDateMax">
+    </div>
+    <div>
+      <label>Véhicule</label>
+      <select id="fVeh"><option value="">—</option></select>
+    </div>
+    <div>
+      <label>Plaque</label>
+      <select id="fPlaque"><option value="">—</option></select>
+    </div>
+    <div>
+      <label>Attribution</label>
+      <select id="fAttr"><option value="">—</option><option>LH1</option><option>LH2</option><option>LH3</option><option>LH4</option><option>LH5</option><option>LH6</option><option>LH7</option><option>LH8</option><option>Prev</option><option>LOG</option></select>
+    </div>
+    <div>
+      <label>Type</label>
+      <select id="fType"><option value="">—</option><option>TMS</option><option>112</option><option>Prévention</option><option>Logistique</option></select>
+    </div>
+    <div>
+      <label>Renforts</label>
+      <select id="fRenfort">
+        <option value="">—</option>
+        <option value="pompiers">Pompiers</option>
+        <option value="police">Police</option>
+        <option value="smur">SMUR</option>
+      </select>
+    </div>
+    <div>
+      <label>Recherche texte (motif, localité, centrale, n°112)</label>
+      <input type="text" id="fText" placeholder="Tape pour filtrer…">
+    </div>
+  </div>
+</div>
+
+<div class="tablewrap">
+  <table id="tab">
+    <thead>
+      <tr>
+        <th style="width:28px"><input type="checkbox" id="selAll" class="checkbox"></th>
+        <th>Jour</th>
+        <th>Véhicule</th>
+        <th>Attribution</th>
+        <th>Type</th>
+        <th>Motif</th>
+        <th>Renforts</th>
+        <th>Plaque</th>
+        <th>Δ km</th>
+        <th>Km dep</th>
+        <th>Km ret</th>
+        <th>Heures par statut</th>
+        <th>112</th>
+        <th>Adresse</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<div class="footer">
+  <div class="sum">
+    <span id="countSpan">0</span> mission(s) — Σ Δkm: <b id="sumKm">0</b>
+  </div>
+  <div class="actions">
+    <span class="small">Astuce : clique sur les en-têtes du tableau pour trier (jour, véhicule, km…)</span>
+  </div>
+</div>
+
+<script>
+/* ==== Storage keys ==== */
+const MISSIONS_ARCHIVE_KEY="dispatch_missions_archive";
+const MISSIONS_KEY="dispatch_missions";
+const ADMIN_PASSWORD="Admin01";
+
+/* ==== State ==== */
+let arch={}, rows=[], sortKey="day", sortDir=-1;
+
+/* ==== Utils ==== */
+function esc(s){return String(s??"").replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));}
+function load(){ arch = JSON.parse(localStorage.getItem(MISSIONS_ARCHIVE_KEY)||"{}"); }
+function save(){ localStorage.setItem(MISSIONS_ARCHIVE_KEY, JSON.stringify(arch)); }
+function toArray(obj){ return Object.entries(obj||{}).map(([id,m])=>({...m,_id:id})); }
+function renfortsToText(r){ if(!r) return "—"; const a=[]; if(r.pompiers)a.push("Pompiers"); if(r.police)a.push("Police"); if(r.smur)a.push("SMUR"); return a.join(", ")||"—"; }
+function fmtHeures(h){ if(!h) return "—"; return Object.entries(h).map(([k,v])=>`${esc(k)}: ${esc(v)}`).join("<br>"); }
+function joinAddr(a){ if(!a) return "—"; const parts=[a.rue,a.num,a.cp,a.ville].filter(Boolean); return parts.length?esc(parts.join(", ")):"—"; }
+function dayToISO(d){ return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""; }
+
+/* ==== Filters UI ==== */
+function buildFilters(){
+  const arr = toArray(arch);
+  const vehSet=new Set(), plateSet=new Set();
+  arr.forEach(m=>{ if(m.veh)vehSet.add(m.veh); if(m.plaque)plateSet.add(m.plaque); });
+  const fVeh=document.getElementById('fVeh'); fVeh.innerHTML='<option value="">—</option>'+[...vehSet].sort().map(v=>`<option>${esc(v)}</option>`).join("");
+  const fPlaque=document.getElementById('fPlaque'); fPlaque.innerHTML='<option value="">—</option>'+[...plateSet].sort().map(p=>`<option>${esc(p)}</option>`).join("");
+}
+
+['fDateMin','fDateMax','fVeh','fPlaque','fAttr','fType','fRenfort','fText'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', applyFilters);
+});
+
+/* ==== Apply filters & render ==== */
+function applyFilters(){
+  const dmin=dayToISO(document.getElementById('fDateMin').value);
+  const dmax=dayToISO(document.getElementById('fDateMax').value);
+  const veh=document.getElementById('fVeh').value;
+  const plate=document.getElementById('fPlaque').value;
+  const attr=document.getElementById('fAttr').value;
+  const type=document.getElementById('fType').value;
+  const rf=document.getElementById('fRenfort').value;
+  const q=(document.getElementById('fText').value||"").toLowerCase();
+
+  rows = toArray(arch).filter(m=>{
+    // dates
+    if(dmin && (!m.day || m.day<dmin)) return false;
+    if(dmax && (!m.day || m.day>dmax)) return false;
+    // selects
+    if(veh && m.veh!==veh) return false;
+    if(plate && m.plaque!==plate) return false;
+    if(attr && (m.attr||"")!==attr) return false;
+    if(type && (m.type||"")!==type) return false;
+    if(rf){
+      const r=m.renforts||{};
+      if(!(rf in r) || !r[rf]) return false;
+    }
+    // texte libre
+    const hay=[m.motif,m?.adresse?.ville,m?.adresse?.rue,m.centrale,m.num112,m.veh,m.attr,m.type].map(x=>(x||"").toString().toLowerCase()).join(' ');
+    if(q && !hay.includes(q)) return false;
+    return true;
+  });
+  sortAndRender();
+}
+
+/* ==== Sorting ==== */
+function installSort(){
+  const headers = document.querySelectorAll('#tab thead th');
+  headers.forEach((th, idx)=>{
+    th.style.cursor="pointer";
+    th.addEventListener('click', ()=>{
+      const keys = ["_sel","day","veh","attr","type","motif","renforts","plaque","diffKm","kmDep","kmRet","heures","info112","adresse","_actions"];
+      const k = keys[idx]||"day";
+      if(sortKey===k) sortDir*=-1; else {sortKey=k; sortDir=-1;}
+      sortAndRender();
+    });
+  });
+}
+function sortAndRender(){
+  rows.sort((a,b)=>{
+    const A = (sortKey==="renforts")? renfortsToText(a.renforts) :
+              (sortKey==="heures")? JSON.stringify(a.heures||{}) :
+              (sortKey==="info112")? `${a.centrale||""} ${a.num112||""} ${a.depart112||""}` :
+              (sortKey==="adresse")? joinAddr(a.adresse) :
+              (a[sortKey] ?? "");
+    const B = (sortKey==="renforts")? renfortsToText(b.renforts) :
+              (sortKey==="heures")? JSON.stringify(b.heures||{}) :
+              (sortKey==="info112")? `${b.centrale||""} ${b.num112||""} ${b.depart112||""}` :
+              (sortKey==="adresse")? joinAddr(b.adresse) :
+              (b[sortKey] ?? "");
+    if(A<B) return -1*sortDir;
+    if(A>B) return 1*sortDir;
+    return 0;
+  });
+  renderTable();
+}
+
+/* ==== Render table ==== */
+function renderTable(){
+  const tb=document.getElementById('tbody'); tb.innerHTML="";
+  let sum=0, count=0;
+  rows.forEach(m=>{
+    const diff = typeof m.diffKm==="number" ? m.diffKm : parseInt(m.diffKm||"0",10)||0;
+    sum += diff; count++;
+    const heures = fmtHeures(m.heures);
+    const rft = renfortsToText(m.renforts);
+    const info112 = (m.type==="112") ? `${esc(m.centrale||"—")} ${m.num112?("• "+esc(m.num112)):""} ${m.depart112?("• "+esc(m.depart112)):""}` : "—";
+    tb.insertAdjacentHTML("beforeend", `
+      <tr>
+        <td><input type="checkbox" class="sel" data-id="${esc(m._id)}"></td>
+        <td>${esc(m.day||"—")}</td>
+        <td>${esc(m.veh||"—")}${m.attr?` <span class="badge">${esc(m.attr)}</span>`:""}</td>
+        <td>${esc(m.attr||"—")}</td>
+        <td>${esc(m.type||"—")}</td>
+        <td>${esc(m.motif||"—")}</td>
+        <td>${esc(rft)}</td>
+        <td>${esc(m.plaque||"—")}</td>
+        <td>${diff}</td>
+        <td>${esc(m.kmDep??"")}</td>
+        <td>${esc(m.kmRet??"")}</td>
+        <td>${heures}</td>
+        <td>${info112}</td>
+        <td>${joinAddr(m.adresse)}</td>
+        <td class="btn-cell">
+          <button class="ghost" onclick="restoreMission('${m._id}')">↩️ Restaurer</button>
+        </td>
+      </tr>
+    `);
+  });
+  document.getElementById('countSpan').textContent = count;
+  document.getElementById('sumKm').textContent = sum;
+}
+
+/* ==== Bulk delete (Admin) ==== */
+function deleteSelected(){
+  const pw = prompt("Mot de passe administrateur :");
+  if (pw===null) return;
+  if (pw !== ADMIN_PASSWORD){ alert("Mot de passe incorrect."); return; }
+
+  const ids = Array.from(document.querySelectorAll('.sel:checked')).map(ch=>ch.dataset.id);
+  if(!ids.length){ alert("Sélectionne au moins une mission."); return; }
+  ids.forEach(id=>{ delete arch[id]; });
+  save(); applyFilters();
+}
+
+/* ==== Restore mission from archive to active ==== */
+function restoreMission(id){
+  const m = arch[id];
+  if(!m){ alert("Mission introuvable."); return; }
+  // Move from archive -> active store
+  const active = JSON.parse(localStorage.getItem(MISSIONS_KEY)||"{}");
+  // new id to avoid collision
+  const newId = String(Date.now());
+  active[newId] = { ...m, _id: undefined }; // missions.html ignore _id
+  localStorage.setItem(MISSIONS_KEY, JSON.stringify(active));
+  // keep in archive (on ne supprime pas automatiquement; si tu veux la retirer, utilise la suppression admin)
+  alert("Mission restaurée dans 'missions en cours'. Ouvre missions.html pour la voir.");
+}
+
+/* ==== Export ==== */
+function exportJSON(){
+  const blob=new Blob([JSON.stringify(arch,null,2)],{type:"application/json"});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download="missions_archive.json"; a.click();
+}
+function exportCSV(){
+  const arr = toArray(arch);
+  const headers = ["id","jour","vehicule","attribution","type","motif","renforts","plaque","km_dep","km_ret","diff_km","heures","centrale","num112","depart112","adresse"];
+  const lines = [headers.join(";")];
+  arr.forEach(m=>{
+    const r = [
+      m._id,
+      m.day||"",
+      m.veh||"",
+      m.attr||"",
+      m.type||"",
+      (m.motif||"").replace(/[\r\n;]+/g," "),
+      renfortsToText(m.renforts),
+      m.plaque||"",
+      m.kmDep||"",
+      m.kmRet||"",
+      (typeof m.diffKm==="number"?m.diffKm:(parseInt(m.diffKm||"0",10)||0)),
+      (m.heures?Object.entries(m.heures).map(([k,v])=>`${k}:${v}`).join("|"):""),
+      m.centrale||"",
+      m.num112||"",
+      m.depart112||"",
+      (m.adresse? [m.adresse.rue,m.adresse.num,m.adresse.cp,m.adresse.ville].filter(Boolean).join(" "):"")
+    ];
+    lines.push(r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(";"));
+  });
+  const blob=new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download="missions_archive.csv"; a.click();
+}
+
+/* ==== Select all checkbox ==== */
+document.getElementById('selAll').addEventListener('change',e=>{
+  document.querySelectorAll('.sel').forEach(ch=>{ ch.checked = e.target.checked; });
+});
+
+/* ==== Boot ==== */
+load();
+buildFilters();
+applyFilters();
+installSort();
+
+/* ==== Sync when other tabs modify archive ==== */
+window.addEventListener('storage', e=>{
+  if(e.key===MISSIONS_ARCHIVE_KEY){
+    load(); buildFilters(); applyFilters();
+  }
+});
+</script>
+</body>
+</html>

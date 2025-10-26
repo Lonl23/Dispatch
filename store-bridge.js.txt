@@ -1,0 +1,59 @@
+// Active le stockage serveur Render/Express (au lieu de localStorage)
+window.USE_SERVER_STORE = true;
+
+// Clés communes
+window.DISPATCH_KEY = "dispatch_parc_vehicules";
+window.MISSIONS_KEY = "dispatch_missions";
+window.MISSIONS_ARCHIVE_KEY = "dispatch_missions_archive";
+
+// API fetch côté serveur
+window.serverGet = async (key) => {
+  try {
+    const r = await fetch(`/api/store/${encodeURIComponent(key)}`);
+    if (!r.ok) throw new Error(`GET ${key} ${r.status}`);
+    return await r.json();
+  } catch (e) {
+    console.error("serverGet error:", e);
+    return null;
+  }
+};
+window.serverPut = async (key, obj) => {
+  try {
+    const r = await fetch(`/api/store/${encodeURIComponent(key)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(obj ?? {})
+    });
+    if (!r.ok) throw new Error(`PUT ${key} ${r.status}`);
+    return true;
+  } catch (e) {
+    console.error("serverPut error:", e);
+    return false;
+  }
+};
+
+// Helpers : lecture / sauvegarde
+window.readKey = async (key) => {
+  if (!window.USE_SERVER_STORE) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch { return {}; }
+  } else {
+    return (await window.serverGet(key)) ?? {};
+  }
+};
+window.saveKey = async (key, obj) => {
+  if (!window.USE_SERVER_STORE) {
+    localStorage.setItem(key, JSON.stringify(obj ?? {}));
+  } else {
+    await window.serverPut(key, obj ?? {});
+  }
+};
+
+// Sync périodique (utile pour les pages TV)
+window.syncKey = async (key, cb, interval = 5000) => {
+  let last = JSON.stringify(await readKey(key));
+  cb(JSON.parse(last));
+  setInterval(async () => {
+    const cur = JSON.stringify(await readKey(key));
+    if (cur !== last) { last = cur; cb(JSON.parse(cur)); }
+  }, interval);
+};

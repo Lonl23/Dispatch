@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch – Starter</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem;background:#0b0f14;color:#e8eef5}
+  .card{background:#121821;border:1px solid #223044;border-radius:12px;padding:16px;max-width:800px}
+  input,button,select,textarea{padding:8px;border-radius:8px;border:1px solid #2c3d52;background:#0f1520;color:#fff}
+  button{background:#3a8bf2;border:0;font-weight:600;cursor:pointer}
+  label{display:block;margin:.5rem 0 .25rem;color:#93a7bf}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>*{flex:1}
+  .muted{color:#93a7bf;font-size:12px}
+  .ok{color:#8bc34a}
+</style>
+
+<h1>Dispatch – Starter (Render + GitHub)</h1>
+<p class="muted">Ce starter vérifie que l’API de stockage fonctionne. Remplace ce fichier par ton <b>dispatch.html</b> complet ensuite.</p>
+
+<div class="card">
+  <h2>Paramètres de test (stockage partagé)</h2>
+  <div class="row">
+    <div>
+      <label>Nom véhicule (ID)</label>
+      <input id="vehId" placeholder="AS 55">
+    </div>
+    <div>
+      <label>Statut</label>
+      <select id="vehStatus">
+        <option>Disponible</option>
+        <option>Sorti</option>
+        <option>Réserve</option>
+        <option>Indisponible</option>
+      </select>
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Attribution</label>
+      <input id="vehAttrib" placeholder="LH1, LH2, Prev, LOG…">
+    </div>
+    <div>
+      <label>Plaque</label>
+      <input id="vehPlate" placeholder="1-ABC-123">
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Commentaire</label>
+      <input id="vehComment" placeholder="Remarque…">
+    </div>
+  </div>
+  <div style="margin-top:12px;display:flex;gap:8px">
+    <button id="btnSave">💾 Enregistrer</button>
+    <button id="btnLoad" class="ghost" style="background:#0f1520;border:1px solid #2c3d52">🔄 Recharger</button>
+  </div>
+  <div id="status" class="muted" style="margin-top:8px"></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>État du store</h2>
+  <pre id="dump" style="overflow:auto;max-height:40vh;background:#0f1520;padding:12px;border-radius:10px;border:1px solid #2c3d52"></pre>
+</div>
+
+<script src="store-bridge.js"></script>
+<script>
+const STORAGE_KEY = "dispatch_parc_vehicules";
+let data = {};
+
+async function load(){
+  data = await readKey(STORAGE_KEY);
+  document.getElementById('dump').textContent = JSON.stringify(data, null, 2);
+  ok("Données chargées.");
+}
+
+async function save(){
+  // Init minimale si vide
+  if(!data._settings) data._settings = { vehs: [] };
+
+  // Lit les champs
+  const id   = vehId.value.trim() || "AS 55";
+  const stat = vehStatus.value;
+  const attr = vehAttrib.value.trim();
+  const pl   = vehPlate.value.trim();
+  const com  = vehComment.value.trim();
+
+  // Ajoute la config si besoin
+  if(!data._settings.vehs.find(v=>v.id===id)){
+    data._settings.vehs.push({ id, name:id, plaque:pl, attrib:attr });
+  }
+  if(!data[id]) data[id] = { statut:"Disponible" };
+
+  // Met à jour la fiche
+  data[id].statut = stat;
+  data[id].attribution = attr;
+  data[id].plaque = pl;
+  data[id].commentaire = com;
+
+  // Miroir config
+  const cfg = data._settings.vehs.find(v=>v.id===id);
+  if(cfg){ cfg.name=id; cfg.plaque=pl; cfg.attrib=attr; }
+
+  await saveKey(STORAGE_KEY, data);
+  await load();
+  ok("Enregistré !");
+}
+
+function ok(msg){ status.innerHTML = `<span class="ok">✔</span> ${msg}`; }
+
+btnSave.onclick = save;
+btnLoad.onclick = load;
+load();
+</script>

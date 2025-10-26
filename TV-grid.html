@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TV – Statuts véhicules + Météo (La Hulpe)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121821; --line:#223044; --text:#e8eef5; --muted:#93a7bf;
+    --ok:#27ae60; --out:#00bcd4; --bad:#e74c3c; --res:#f1c40f;
+    --radius:14px; --shadow:0 8px 24px rgba(0,0,0,.25);
+    --col-gap:16px;
+
+    /* Bannière fine : ROUGE + boucle continue */
+    --bar:#c62828;            /* rouge vif */
+    --bar-h:44px;
+    --bar-font:16px/44px Arial,Helvetica,sans-serif;
+    --bar-gap:28px;
+  }
+  html,body{margin:0;padding:0;height:100%;width:100%;background:var(--bg);color:var(--text);overflow:hidden;font-family:Inter,Segoe UI,Arial,sans-serif}
+  .page{display:flex;flex-direction:column;height:100%}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line);background:#0f1520}
+  .left{display:flex;gap:12px;align-items:center}
+  .title{font-weight:800;letter-spacing:.2px}
+  .datetime{color:#cfe1ff;opacity:.95}
+  .meteo{color:#cbd6ea;opacity:.9}
+
+  .roles{display:flex;flex-wrap:wrap;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line);background:#0f1520}
+  .role-chip{background:#0e141b;border:1px solid var(--line);border-radius:999px;padding:8px 12px;display:flex;gap:8px;align-items:center}
+  .role-chip .rtitle{color:#a7c6ff;font-size:12px;text-transform:uppercase;letter-spacing:.7px}
+  .role-chip .rname{font-weight:700}
+
+  .content{flex:1;overflow:auto;padding:16px;box-sizing:border-box}
+  .cols{display:grid;gap:var(--col-gap);grid-template-columns:repeat(4,1fr);height:100%}
+  .col{display:flex;flex-direction:column;min-width:0;overflow:auto;background:#0f1520;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .col h2{margin:0;padding:10px 12px;border-bottom:1px solid var(--line);font-size:16px;letter-spacing:.3px}
+  .h-out{color:var(--out)} .h-ok{color:var(--ok)} .h-res{color:var(--res)} .h-bad{color:var(--bad)}
+  .list{padding:10px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .veh-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .veh{font-weight:800}
+  .badges{display:flex;gap:6px;align-items:center}
+  .badge{font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.12);white-space:nowrap}
+  .b-out{background:rgba(0,188,212,.15);color:var(--out)}
+  .b-ok{background:rgba(39,174,96,.15);color:var(--ok)}
+  .b-res{background:rgba(241,196,15,.18);color:var(--res)}
+  .b-bad{background:rgba(231,76,60,.15);color:var(--bad)}
+  .b-plate{background:#0e141b;color:#dfe6ff;border:1px solid #2c3d52}
+
+  .row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .field{background:#0f1520;border:1px solid var(--line);border-radius:10px;padding:6px 8px;min-width:0}
+  .label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .value{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .attr{color:#ffec99}
+  .row-compact{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
+
+  /* Bannière rouge en bas */
+  .ticker{position:relative;height:var(--bar-h);background:var(--bar);border-top:1px solid rgba(255,255,255,.25)}
+  .track{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;white-space:nowrap;will-change:transform}
+  .chunk{font:var(--bar-font);color:#fff;padding-right:var(--bar-gap);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  @keyframes scrollX{from{transform:translateX(0)} to{transform:translateX(-50%)}}
+
+  @media (max-width:1600px){ .row{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:1200px){ .cols{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div class="left">
+      <div class="title">Tableau des statuts</div>
+      <div class="datetime" id="datetime">—</div>
+    </div>
+    <div class="meteo" id="meteo">Météo —</div>
+  </div>
+
+  <!-- RESPONSABLES -->
+  <div class="roles" id="roles"></div>
+
+  <div class="content">
+    <div class="cols">
+      <div class="col"><h2 class="h-out">Véhicules sortis</h2><div class="list" id="col-sorti"></div></div>
+      <div class="col"><h2 class="h-ok">Disponibles au poste</h2><div class="list" id="col-dispo"></div></div>
+      <div class="col"><h2 class="h-res">Réserve</h2><div class="list" id="col-reserve"></div></div>
+      <div class="col"><h2 class="h-bad">Indisponibles</h2><div class="list" id="col-indispo"></div></div>
+    </div>
+  </div>
+
+  <!-- Bannière ROUGE (OUT + Matériel + Infos) -->
+  <div class="ticker">
+    <div class="track" id="track">
+      <span class="chunk" id="c1"></span>
+      <span class="chunk" id="c2"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* --------- Paramètres --------- */
+const STORAGE_KEY="dispatch_parc_vehicules";
+const REFRESH_MS=5000;          // MAJ des colonnes/roles
+const SPEED_PX_S=80;            // vitesse de défilement bannière
+
+/* Météo La Hulpe */
+const LAT=50.73, LON=4.49, METEO_REFRESH_MS=600000;
+const OPEN_METEO_URL=(lat,lon)=>`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=Europe%2FBrussels`;
+const WEATHER_CODE={0:"clair",1:"peu nuageux",2:"variable",3:"couvert",45:"brouillard",48:"brouillard givrant",51:"bruine légère",53:"bruine",55:"bruine forte",56:"bruine verglaçante légère",57:"bruine verglaçante forte",61:"pluie faible",63:"pluie",65:"pluie forte",66:"pluie verglaçante légère",67:"pluie verglaçante forte",71:"neige faible",73:"neige",75:"neige forte",77:"grains de neige",80:"averses faibles",81:"averses",82:"averses fortes",85:"averses neige faibles",86:"averses neige fortes",95:"orage",96:"orage grêle léger",99:"orage grêle fort"};
+function degToDir(d){const a=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];return a[Math.round(d/22.5)%16];}
+
+/* --------- Utilitaires --------- */
+function readLocal(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")}catch(_){return {}}}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]))}
+function valOrDash(v){const s=(v||"").trim(); return s?escapeHtml(s):"—";}
+
+/* --------- Date/Heure --------- */
+function updateDateTime(){const now=new Date();const z=n=>String(n).padStart(2,"0");document.getElementById("datetime").textContent=`${now.toLocaleDateString("fr-BE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})} – ${z(now.getHours())}:${z(now.getMinutes())}`;}
+setInterval(updateDateTime,1000);updateDateTime();
+
+/* --------- Météo --------- */
+async function fetchMeteo(){try{const res=await fetch(OPEN_METEO_URL(LAT,LON),{cache:"no-store"});const j=await res.json();const cw=j.current_weather;if(!cw)return;const temp=Math.round(cw.temperature), wind=Math.round(cw.windspeed), dir=degToDir(cw.winddirection||0), cond=WEATHER_CODE[cw.weathercode]||"—";document.getElementById("meteo").textContent=`La Hulpe : ${temp}°C, vent ${wind} km/h ${dir}, ${cond}`;}catch(_){}}fetchMeteo();setInterval(fetchMeteo,METEO_REFRESH_MS);
+
+/* --------- RESPONSABLES --------- */
+const ROLE_LABELS={officier_semaine:"Officier de semaine",officier_garde:"Officier de garde",responsable_operations:"Resp. opérations",chef_groupe:"Chef de groupe",chef_poste:"Chef de poste",centraliste_1:"1er centraliste",centraliste_2:"2e centraliste"};
+function renderRoles(){const box=document.getElementById("roles");box.innerHTML="";const roles=(readLocal()._roles)||{};Object.entries(ROLE_LABELS).forEach(([k,label])=>{const name=(roles[k]||"").trim();if(!name)return;const chip=document.createElement("div");chip.className="role-chip";chip.innerHTML=`<span class="rtitle">${label}</span><span class="rname">${escapeHtml(name)}</span>`;box.appendChild(chip);});}
+
+/* --------- Colonnes --------- */
+const ORDER=["AS 55","AS 54","AS 53","AS 31","AS 36","AS 52","AS 43","AS 380","AS 37","L 6","L 5","AT 40","AS 46","AS 42","S 2","S 1"];
+
+function renderColumns(){
+  const obj=readLocal();
+  const buckets={Sorti:[],Disponible:[],Réserve:[],Indisponible:[]};
+  ORDER.forEach(v=>{
+    const d=obj[v]||{};
+    const st=(d.statut||"Disponible").toLowerCase();
+    if(st.includes("sorti"))buckets.Sorti.push({v,d});
+    else if(st.includes("réserve")||st.includes("reserve"))buckets.Réserve.push({v,d});
+    else if(st.includes("indispo"))buckets.Indisponible.push({v,d});
+    else buckets.Disponible.push({v,d});
+  });
+  fillList("col-sorti",buckets.Sorti,"b-out");
+  fillList("col-dispo",buckets.Disponible,"b-ok");
+  fillList("col-reserve",buckets.Réserve,"b-res");
+  fillList("col-indispo",buckets.Indisponible,"b-bad");
+}
+
+function fillList(id,arr,badgeClass){
+  const box=document.getElementById(id); box.innerHTML="";
+  if(!arr.length){const empty=document.createElement("div");empty.className="card";empty.innerHTML=`<div class="veh-line"><div class="veh" style="opacity:.6">—</div><div class="badges"><span class="badge ${badgeClass}">—</span></div></div>`;box.appendChild(empty);return;}
+  arr.forEach(({v,d})=>{
+    const crew={XO:(d.XO||"").trim(),S:(d.S||"").trim(),PS:(d.PS||"").trim(),attr:(d.attribution||"").trim(),km:(d.km||"").toString().trim(),hs:(d.heure_sortie||"").toString().trim(),plaque:(d.plaque||"").toString().trim()};
+    const badgeLabel=badgeClass==="b-ok"?"Disponible":badgeClass==="b-out"?"Sorti":badgeClass==="b-res"?"Réserve":"Indisponible";
+    const card=document.createElement("div"); card.className="card";
+    card.innerHTML=`
+      <div class="veh-line">
+        <div class="veh">${escapeHtml(v)}</div>
+        <div class="badges">
+          ${crew.plaque?`<span class="badge b-plate">${escapeHtml(crew.plaque)}</span>`:""}
+          <span class="badge ${badgeClass}">${badgeLabel}</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field"><div class="label">Chauffeur</div><div class="value">${valOrDash(crew.XO)}</div></div>
+        <div class="field"><div class="label">Soins</div><div class="value">${valOrDash(crew.S)}</div></div>
+        <div class="field"><div class="label">3ème Homme</div><div class="value">${valOrDash(crew.PS)}</div></div>
+        <div class="field"><div class="label">Attrib.</div><div class="value attr">${escapeHtml(crew.attr||"—")}</div></div>
+      </div>
+      ${ (crew.km||crew.hs) ? `
+      <div class="row-compact">
+        <div class="field"><div class="label">Km</div><div class="value">${escapeHtml(crew.km)}</div></div>
+        <div class="field"><div class="label">Heure sortie</div><div class="value">${escapeHtml(crew.hs)}</div></div>
+      </div>` : ``}
+      ${badgeClass==="b-bad" && d.commentaire ? `
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="field"><div class="label">Remarque</div><div class="value" title="${escapeHtml(d.commentaire)}">${escapeHtml(d.commentaire)}</div></div>
+      </div>` : ``}
+    `;
+    box.appendChild(card);
+  });
+}
+
+/* --------- Bannière ROUGE : OUT + Matériel + Infos --------- */
+/* -> Boucle continue sans coupure : on ne reconstruit QUE si le texte change */
+let lastBannerText = "";
+function buildBannerText(){
+  const obj=readLocal(); const segs=[];
+  const outs=ORDER.map(v=>({v,d:obj[v]||{}}))
+    .filter(x=>(x.d.statut||"").toLowerCase().includes("indispo"))
+    .map(x=>{
+      const attr=x.d.attribution?` [${x.d.attribution}]`:"";
+      const com=x.d.commentaire && String(x.d.commentaire).trim()?` – ${x.d.commentaire.trim()}`:"";
+      return `❌ OUT ${x.v}${attr}${com}`;
+    });
+  if(outs.length)segs.push(outs.join("  •  "));
+  const materiel=obj?._notes?.materiel?.trim?.()||""; if(materiel){segs.push(`🧰 Matériel: ${materiel.replace(/\r?\n+/g," • ")}`);}
+  const infos=obj?._notes?.infos?.trim?.()||""; if(infos){segs.push(`ℹ️ Infos: ${infos.replace(/\r?\n+/g," • ")}`);}
+  return (segs.length?segs.join("  ⚠️  "):"—")+"          ";
+}
+function startOrUpdateBanner(){
+  const text = buildBannerText();
+  if (text === lastBannerText) return; // rien ne change → on ne touche pas à l'animation (boucle continue)
+  lastBannerText = text;
+
+  const c1=document.getElementById("c1"), c2=document.getElementById("c2"), track=document.getElementById("track");
+  c1.textContent=text; c2.textContent=text;
+
+  // (Re)calcule la durée une seule fois au changement de contenu
+  track.style.animation="none";
+  requestAnimationFrame(()=>{
+    const total=c1.scrollWidth + c2.scrollWidth;
+    const dur=Math.max(8, (total/2)/SPEED_PX_S);
+    track.style.animation=`scrollX ${dur.toFixed(2)}s linear infinite`;
+  });
+}
+
+/* --------- Rafraîchissements --------- */
+function refreshStatic(){
+  renderRoles();
+  renderColumns();
+  // La bannière n'est mise à jour que si son texte a changé
+  startOrUpdateBanner();
+}
+refreshStatic();
+setInterval(refreshStatic, REFRESH_MS);
+</script>
+</body>
+</html>
